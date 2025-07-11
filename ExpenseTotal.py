@@ -5,6 +5,8 @@ from analysis.plot_utils import AdvancedPiePlot
 from categorizing.categorizer import Categorizer
 import configparser
 import argparse
+import pandas as pd
+
 
 parser = argparse.ArgumentParser(prog="Expense Total",
                                  description="Plot a pie chart of the categories of all your expenses.")
@@ -13,7 +15,7 @@ parser.add_argument("-c", "--categorize", action="store_true",
                     help="With this option, the program will ask you to categorize uncategorized items, otherwise they will be ignored.")
 parser.add_argument("-d", "--depth", type=int, default=1,
                     help="Depth for sub-categories. Higher depth for more fine-grained categories.")
-
+parser.add_argument("-m", "--month", type=int)
 
 args = parser.parse_args()
 
@@ -22,8 +24,12 @@ config.read(os.path.join(args.folder, "config.ini"), encoding="utf-8")
 config.read(os.path.join(args.folder, "config.ini"), encoding=config["categorizing"]["encoding"])
 cat = Categorizer(args.folder, config["categorizing"], depth=args.depth)
 
-
+m = args.month
 df_expenses = cat._df_expenses
+start = pd.to_datetime(f"2024.{m:02}.01")
+stop = pd.to_datetime(f"2024.{m+1:02}.01")
+idx = (df_expenses["timestamp"] >= start.timestamp()) & (df_expenses["timestamp"] < stop.timestamp())
+cat._df_expenses = df_expenses[idx].reset_index(drop=True)
 weeks = cat.get_week_count()
 
 expenses, indices_not_found = cat.collect()
