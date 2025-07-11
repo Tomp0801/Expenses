@@ -12,6 +12,8 @@ class Categorizer:
         self._config = config
         self._df = read_all_expenses(folder, date_column=config["date_column"], 
                                      delimiter=config["delimiter"], encoding=config["encoding"])
+        if not self._config["notes_column"] in self._df:
+            self._df[self._config["notes_column"]] = None
         self._categories_file = os.path.join(folder, config["categories_file"])
         self._categories = flatten_categories(read_categories(self._categories_file), depth=depth)
         self._df_expenses = self.read_expenses(self._df)

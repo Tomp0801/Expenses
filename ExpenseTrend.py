@@ -34,6 +34,8 @@ config.read(os.path.join(args.folder, "config.ini"), encoding=config["categorizi
 cat = Categorizer(args.folder, config["categorizing"], args.depth)
 
 df_expenses = cat._df_expenses
+# idx = cat._df_expenses.duplicated(subset="Verwendungszweck")
+# cat._df_expenses = cat._df_expenses[idx].reset_index(drop=True)
 weeks = cat.get_week_count()
 
 expenses, indices_not_found = cat.collect()
@@ -64,10 +66,12 @@ for i, df in enumerate(dfs):
 sums = []
 cats = []
 tots = []
+stds = []
 for cat, tot in totals.items():
     sums.append(np.sum(tot))
     cats.append(cat)
     tots.append(tot)
+    stds.append(np.std(tot))
 
 plot_tots = []
 plot_labels = []
