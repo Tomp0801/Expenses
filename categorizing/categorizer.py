@@ -4,10 +4,89 @@ import json
 import numpy as np
 from datetime import datetime
 import os
-
+import configparser
+import Levenshtein
+import re
 
 
 class Categorizer:
+    def __init__(self, folder, config) -> None:
+        self._config = config
+        self._df = read_all_expenses(folder, date_column=config["date_column"], 
+                                     delimiter=config["delimiter"], encoding=config["encoding"])
+        if self._config["notes_column"] not in self._df:
+            self._df[self._config["notes_column"]] = None
+        self._categories_file = os.path.join(folder, config["categories_file"])
+        self._categories = flatten_categories(read_categories(self._categories_file))
+        self._empfaenger = list(set(self._df["Auftraggeber/Empfaenger"].tolist()))
+        self._zweck = list(set(self._df["Verwendungszweck"].tolist()))
+
+    @staticmethod
+    def from_config(folder):
+        config = configparser.ConfigParser()
+        config.read(os.path.join(folder, "config.ini"), encoding="utf-8")
+        config.read(os.path.join(folder, "config.ini"), encoding=config["categorizing"]["encoding"])
+        return Categorizer(folder, config["categorizing"])
+    
+    @staticmethod
+    def prepare_phrase(a):
+        a = a.lower()
+        a = re.sub("[^a-zA-Z]+", "", a)
+        return a
+
+    @staticmethod
+    def get_similarity(a, b):
+        _a = Categorizer.prepare_phrase(a)
+        _b = Categorizer.prepare_phrase(b)
+        blocks = Levenshtein.matching_blocks(Levenshtein.editops(_a, _b), _a, _b)
+        blocks = sum([__b.size if __b.size > 1 else 0 for __b in blocks])
+        # blocks = sorted(blocks, key=lambda x: x.size, reverse=True)
+        d = blocks / min(len(_a), len(_b))
+        return d
+    
+    def get_lev(self, phrase):
+        distances = []
+        for _phrase in self._empfaenger:
+            d = Levenshtein.distance(phrase, _phrase)
+            distances.append(d)
+        distances = np.array(distances)
+        return distances
+    
+    def get_matches(self, phrase):
+        parts = phrase.split(" ")
+        matches = []
+        for p_ori in self._empfaenger:
+            found = True
+            p = Categorizer.prepare_phrase(p_ori)
+            for _p in parts:
+                _p = Categorizer.prepare_phrase(_p)
+                if _p not in p:
+                    found = False
+                    break
+            if found:
+                matches.append(p_ori)
+        return matches
+    
+    def sort(self):
+        cat_sorted = {}
+        empfaenger = set(self._empfaenger)
+        for cat, keywords in self._categories.items():
+            cat_sorted[cat] = []
+            for k in keywords:
+                for m in self.get_matches(k):
+                    cat_sorted[cat].append(m)
+                    try:
+                        empfaenger.remove(m)
+                    except:
+                        print(f"Double match for{m} ({k})")
+        return cat_sorted, empfaenger
+
+    def get_uncategorized(self):
+        cat_sorted, rest = self.sort()
+        return len(rest)
+        
+
+class CategorizerOld:
     def __init__(self, folder, config, depth=1) -> None:
         self._config = config
         self._df = read_all_expenses(folder, date_column=config["date_column"], 
