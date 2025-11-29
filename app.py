@@ -3,6 +3,8 @@ from PyQt6.QtCore import QMimeData, Qt
 from PyQt6.QtGui import QDrag
 import sys
 from categorizing.categorizer import Categorizer
+from importing.inout import read_all_expenses
+
 
 class CategoryList(QtWidgets.QWidget):
     def __init__(self, name, select_handler):
@@ -35,28 +37,26 @@ class MainWindow(QtWidgets.QMainWindow):
         self.categorizer = categorizer
 
         main_layout = QtWidgets.QVBoxLayout()
-        list_layout = QtWidgets.QHBoxLayout()
+        self.list_layout = QtWidgets.QHBoxLayout()
 
-        self.lists = []
-        for cat, items in self.categorizer._categories.items():
-            clist = CategoryList(cat, self.selection_changed)
-            for item in items:
-                list_item = QtWidgets.QListWidgetItem()
-                list_item.setText(item)
-                clist.addItem(list_item)
-            list_layout.addWidget(clist)
-        
+        self.lists = {}
+        self.add_category("Unsorted")
+
         list_widget = QtWidgets.QWidget()
-        list_widget.setLayout(list_layout)
+        list_widget.setLayout(self.list_layout)
 
         main_layout.addWidget(list_widget)
 
         self.matches_list = QtWidgets.QListWidget()
-
         main_layout.addWidget(self.matches_list)
+
+        self.remaining_list = QtWidgets.QListWidget()
+        self.remaining_list.addItems(self.categorizer.unsorted_items)
+        main_layout.addWidget(self.remaining_list)
 
         self.search_bar = QtWidgets.QLineEdit()
         self.search_bar.textChanged.connect(self.search)
+        self.search_bar.returnPressed.connect(self.enter)
         main_layout.addWidget(self.search_bar)
 
         widget_main = QtWidgets.QWidget()
@@ -65,17 +65,40 @@ class MainWindow(QtWidgets.QMainWindow):
     
     def selection_changed(self, event):
         self.matches_list.clear()
-        matches = self.categorizer.get_matches(event.text())
+        _, matches = self.categorizer.get_matches(event.text())
         self.matches_list.addItems(matches)
 
     def search(self):
-        matches = self.categorizer.get_matches(self.sender().text())
+        matches, _ = self.categorizer.get_matches(self.sender().text())
         self.matches_list.clear()
         self.matches_list.addItems(matches)
 
+    def enter(self):
+        self.add_keyword("Unsorted", self.sender().text())
+        self.search_bar.clear()
+        self.matches_list.clear()
+
+    def add_keyword(self, category, keyword):
+        self.lists[category].addItem(keyword)
+        self.categorizer.add_keyword(category, keyword)
+        self.refresh_remaining()
+
+    def add_category(self, name):
+        self.categorizer.add_category(name)
+        _list = CategoryList(name, self.selection_changed)
+        self.lists[name] = _list
+        self.list_layout.addWidget(_list)
+
+    def refresh_remaining(self):
+        self.remaining_list.clear()
+        self.remaining_list.addItems(self.categorizer.unsorted_items)
+
 
 if __name__=="__main__":
-    cat = Categorizer.from_config("/home/thomas/Documents/Docs/INGDiBa/Partner/Ausgaben/")
+    folder = "/home/thomas/Documents/Docs/INGDiBa/Partner/Ausgaben/"
+    df = read_all_expenses(folder, date_column="Buchung", 
+                                        delimiter=";", encoding="cp1252")
+    cat = Categorizer(df["Auftraggeber/Empfaenger"].tolist())
 
     app = QtWidgets.QApplication(sys.argv)
 

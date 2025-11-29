@@ -10,23 +10,24 @@ import re
 
 
 class Categorizer:
-    def __init__(self, folder, config) -> None:
-        self._config = config
-        self._df = read_all_expenses(folder, date_column=config["date_column"], 
-                                     delimiter=config["delimiter"], encoding=config["encoding"])
-        if self._config["notes_column"] not in self._df:
-            self._df[self._config["notes_column"]] = None
-        self._categories_file = os.path.join(folder, config["categories_file"])
-        self._categories = flatten_categories(read_categories(self._categories_file))
-        self._empfaenger = list(set(self._df["Auftraggeber/Empfaenger"].tolist()))
-        self._zweck = list(set(self._df["Verwendungszweck"].tolist()))
+    def __init__(self, items) -> None:
+        self._categories = {}
+        self.unsorted_items = set(items)
+        self.sorted_items = []
+        self.sorted = {}
+        self.keywords = {}
 
-    @staticmethod
-    def from_config(folder):
-        config = configparser.ConfigParser()
-        config.read(os.path.join(folder, "config.ini"), encoding="utf-8")
-        config.read(os.path.join(folder, "config.ini"), encoding=config["categorizing"]["encoding"])
-        return Categorizer(folder, config["categorizing"])
+    def add_category(self, cat):
+        self.sorted[cat] = []
+        self.keywords[cat] = []
+
+    def add_keyword(self, cat, keyword):
+        self.keywords[cat].append(keyword)
+        matches, _ = self.get_matches(keyword)
+        self.sorted[cat].extend(matches)
+        for m in matches:
+            self.unsorted_items.remove(m)
+            self.sorted_items.append(m)
     
     @staticmethod
     def prepare_phrase(a):
@@ -52,10 +53,11 @@ class Categorizer:
         distances = np.array(distances)
         return distances
     
-    def get_matches(self, phrase):
-        parts = phrase.split(" ")
+    @staticmethod
+    def find_matches(items, keywords):
+        parts = keywords.split(" ")
         matches = []
-        for p_ori in self._empfaenger:
+        for p_ori in items:
             found = True
             p = Categorizer.prepare_phrase(p_ori)
             for _p in parts:
@@ -67,23 +69,10 @@ class Categorizer:
                 matches.append(p_ori)
         return matches
     
-    def sort(self):
-        cat_sorted = {}
-        empfaenger = set(self._empfaenger)
-        for cat, keywords in self._categories.items():
-            cat_sorted[cat] = []
-            for k in keywords:
-                for m in self.get_matches(k):
-                    cat_sorted[cat].append(m)
-                    try:
-                        empfaenger.remove(m)
-                    except:
-                        print(f"Double match for{m} ({k})")
-        return cat_sorted, empfaenger
-
-    def get_uncategorized(self):
-        cat_sorted, rest = self.sort()
-        return len(rest)
+    def get_matches(self, phrase):
+        unsorted = Categorizer.find_matches(self.unsorted_items, phrase)
+        sorted = Categorizer.find_matches(self.sorted_items, phrase)
+        return unsorted, sorted
         
 
 class CategorizerOld:
