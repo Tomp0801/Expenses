@@ -11,5 +11,6 @@ dependencies = [
     "matplotlib>=3.10.7",
     "numpy==1.26.4",
     "pandas>=2.3.3",
-    "pyqt6>=6.10.0",
+    "pyqt6-tools>=6.4.2.3.3",
+    "setuptools>=80.9.0",
 ]
