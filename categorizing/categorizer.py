@@ -10,8 +10,16 @@ class Company:
         self.keywords = set()
         self.add_keyword(name)
 
+    def rename(self, new_name):
+        self.remove_keyword(self.name)
+        self.name = new_name
+        self.add_keyword(new_name)
+
     def add_keyword(self, kw):
         self.keywords.add(kw.lower().strip())
+
+    def remove_keyword(self, kw):
+        self.keywords.remove(kw.lower().strip())
 
     def add_tag(self, tag):
         self.tags.add(tag)
@@ -65,6 +73,7 @@ class BankingStatement:
     ]
     # card payment companies
     IGNORED = [
+        "nexi germany gmbh",
         "nexi germany",
         "schyra einzelhandels",
         "sg-vr payment",
@@ -72,12 +81,13 @@ class BankingStatement:
         "scl-vr payment"
     ]
     
-    def __init__(self, receiver, statetement, amount):
+    def __init__(self, receiver, statement, amount, date=""):
         self.__raw_receiver = receiver
-        self.__raw_statement = statetement
+        self.__raw_statement = statement
         self.tags = set()
         self.find_company()
-        self.amount = amount
+        self.amount = str(amount)
+        self.date = str(date)
         
     def add_tag(self, tag):
         self.tags.add(tag)
@@ -100,22 +110,53 @@ class BankingStatement:
                 if len(comp) <= 64 and comp not in self.IGNORED:
                     self.company = comp
                     return
+                
+    def is_covered(self):
+        return self.company is not None
+    
+    def get_statement(self):
+        return self.__raw_statement
+    
+    def get_receiver(self):
+        return self.__raw_receiver
+    
+    def get_amount(self):
+        return self.amount
+    
+    def get_company(self):
+        return self.company
+    
+    def get_date(self):
+        return self.date
 
 
 class Categorizer:
     def __init__(self, df, rec_col="Auftraggeber/Empfaenger", 
-                 sm_col="Verwendungszweck", am_col="Betrag"):
+                 sm_col="Verwendungszweck", am_col="Betrag", dt_col="Valuta"):
         # self.df = df[df[am_col] > 0]
         self.df = df.reset_index(drop=True)
         self.known_companies = []
         self.__rec_col = rec_col
         self.__sm_col = sm_col
         self.__am_col = am_col
-        self.statementes = []
+        self.__dt_col = dt_col
+        self.statements = []
         self.tags = []
         self.sort()
         self.refresh()
 
+    def get_statement(self, statement_text):
+        rows = self.df[self.df[self.__sm_col]==statement_text]
+        if len(rows) == 0:
+            return None
+        elif len(rows) > 1:
+            raise Exception(f"Multiple matches found for {statement_text}")
+        else:
+            for sm in self.statements:
+                if sm.get_statement().strip().lower()==statement_text.lower().strip().lower():
+                    return sm
+        return None
+        
     def refresh(self):
         self.merge_companies()
         self.df["found"] = np.zeros(len(self.df), dtype=bool)
@@ -128,26 +169,37 @@ class Categorizer:
                         raise Exception(f"Double match at {row[self.__rec_col]} - {row[self.__sm_col]}: {matched}")
                     self.df.at[i, "found"] = True
 
-    def add_company(self, name):
-        if not self.is_known_company(name):
+    def add_company(self, name, at_top=True):
+        if self.find_company(name) is None:
             comp = Company(name)
-            self.known_companies.append(comp)
+            if at_top:
+                self.known_companies.insert(0, comp)
+            else:
+                self.known_companies.append(comp)
+
+    def change_name(self, name, new_name):
+        _comp = self.find_company(name)
+        if _comp is not None:
+            _comp.rename(new_name)
 
     def sort(self):
+        self.statements = []
         for i, row in self.df.iterrows():
-            bs = BankingStatement(row[self.__rec_col], row[self.__sm_col], row[self.__am_col])
+            bs = BankingStatement(row[self.__rec_col], row[self.__sm_col], 
+                                  row[self.__am_col], date=row[self.__dt_col])
+            self.statements.append(bs)
             if bs.company is not None:
-                if not self.is_known_company(bs.company):
+                if self.find_company(bs.company) is None:
                     comp = Company(bs.company)
                     # comp.add_keyword(row[self.__rec_col])
                     self.known_companies.append(comp)
                 self.df.at[i, "found"] = True
 
-    def is_known_company(self, name):
+    def find_company(self, name):
         for _comp in self.known_companies:
             if _comp == name:
-                return True
-        return False
+                return _comp
+        return None
     
     def merge_companies(self, lev=1, lev_perc=0.1):
         rem = []
@@ -219,6 +271,10 @@ class Categorizer:
         return matches
     
     def get_matches(self, phrase):
-        unsorted = Categorizer.find_matches(self.unsorted_items, phrase)
-        sorted = Categorizer.find_matches(self.sorted_items, phrase)
-        return unsorted, sorted
+        unsorted_items = self.search_unknown(phrase)
+        sorted_items = []
+        try:
+            sorted_items = self.search_known(phrase)
+        except Exception:
+            pass
+        return unsorted_items, sorted_items
