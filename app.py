@@ -22,7 +22,7 @@ def text_dialog(window_title, initial_text=""):
     return text
 
 class CategoryList(QtWidgets.QWidget):
-    def __init__(self, name, select_handler):
+    def __init__(self, name, select_handler, changed_handler=None):
         super().__init__()
         self.name = name
         self.label = QtWidgets.QLabel()
@@ -37,6 +37,8 @@ class CategoryList(QtWidgets.QWidget):
         self.main_layout.addWidget(self.list)
         self.setLayout(self.main_layout)
         self.list.itemClicked.connect(select_handler)
+        if changed_handler:
+            self.list.itemChanged.connect(changed_handler)
 
     def addItem(self, item):
         self.list.addItem(item)
@@ -69,6 +71,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.ui.button_addCategory.clicked.connect(self.new_cat_dialog)
         self.ui.button_edit.clicked.connect(self.edit_keyword)
+        self.ui.button_save.clicked.connect(self.save)
+        self.ui.button_load.clicked.connect(self.load)
 
         self.add_category("Unsorted")
 
@@ -128,13 +132,13 @@ class MainWindow(QtWidgets.QMainWindow):
     def _add_keyword_selected(self, event):
         item = self.ui.list_remaining.itemFromIndex(event)
         print(f"adding {item.text()}")
-        self.categorizer.add_company(item.text())
+        self.categorizer.add_entity(item.text())
         self.categorizer.refresh()
         self.reload()
 
     def _add_keyword_lineEdit(self):
         print(f"adding {self.sender().text()}")
-        self.categorizer.add_company(self.sender().text())
+        self.categorizer.add_entity(self.sender().text())
         self.categorizer.refresh()
         self.reload()
 
@@ -162,12 +166,18 @@ class MainWindow(QtWidgets.QMainWindow):
             self.ui.label_date.setText( sm.get_date() )
             self.ui.label_company.setText( sm.get_company() )
 
+    def save(self):
+        pass
+
+    def load(self):
+        pass
+
 
 if __name__=="__main__":
-    folder = "/home/thomas/Documents/Docs/INGDiBa/Partner/Ausgaben/"
+    folder = "/home/thomas/Documents/Docs/INGDiBa/Personal/Ausgaben/"
     df = read_all_expenses(folder, date_column="Buchung", 
                                         delimiter=";", encoding="cp1252")
-    cat = Categorizer(df)
+    cat = Categorizer(df, rec_col="Auftraggeber/Empfänger")
     cat.sort()
     cat.merge_companies(lev_perc=0.2)
 

@@ -1,9 +1,10 @@
 import numpy as np
 import Levenshtein
 import re
+import pandas as pd
 
 
-class Company:
+class Entity:
     def __init__(self, name):
         self.name = name
         self.tags = set()
@@ -54,7 +55,7 @@ class Company:
     def __eq__(self, value):
         if isinstance(value, str):
             return self.matches(value) == 4
-        elif isinstance(value, Company):
+        elif isinstance(value, Entity):
             return self.name == value.name
 
 class BankingStatement:
@@ -129,6 +130,23 @@ class BankingStatement:
     def get_date(self):
         return self.date
 
+class Category:
+    def __init__(self, name):
+        self.name = name
+        self.__entities = []
+        self.__tags = []
+
+    def add_entity(self, entity: Entity):
+        self.__entities.append(entity)
+
+    def add_tag(self, tag):
+        self.__tags.append(tag)
+
+    def matches(self, phrase):
+        for ent in self.__entities:
+            if ent == phrase:
+                return True
+        return False
 
 class Categorizer:
     def __init__(self, df, rec_col="Auftraggeber/Empfaenger", 
@@ -136,6 +154,7 @@ class Categorizer:
         # self.df = df[df[am_col] > 0]
         self.df = df.reset_index(drop=True)
         self.known_companies = []
+        self.categories = []
         self.__rec_col = rec_col
         self.__sm_col = sm_col
         self.__am_col = am_col
@@ -144,6 +163,24 @@ class Categorizer:
         self.tags = []
         self.sort()
         self.refresh()
+
+    def add_category(self, name):
+        self.categories.append(Category(name))
+
+    def get_category(self, name):
+        for cat in self.categories:
+            if cat.name == name:
+                return cat
+        return None
+    
+    def add_to_category(self, name, entity):
+        if not isinstance(entity, Entity):
+            entity = Entity(entity)
+        cat = self.get_category(name)
+        if cat is not None:
+            cat.add_entity(entity)
+            return True
+        return False
 
     def get_statement(self, statement_text):
         rows = self.df[self.df[self.__sm_col]==statement_text]
@@ -169,9 +206,9 @@ class Categorizer:
                         raise Exception(f"Double match at {row[self.__rec_col]} - {row[self.__sm_col]}: {matched}")
                     self.df.at[i, "found"] = True
 
-    def add_company(self, name, at_top=True):
+    def add_entity(self, name, at_top=True):
         if self.find_company(name) is None:
-            comp = Company(name)
+            comp = Entity(name)
             if at_top:
                 self.known_companies.insert(0, comp)
             else:
@@ -185,12 +222,14 @@ class Categorizer:
     def sort(self):
         self.statements = []
         for i, row in self.df.iterrows():
+            if pd.isna(row[self.__rec_col]):
+                print(self.df.columns)
             bs = BankingStatement(row[self.__rec_col], row[self.__sm_col], 
                                   row[self.__am_col], date=row[self.__dt_col])
             self.statements.append(bs)
             if bs.company is not None:
                 if self.find_company(bs.company) is None:
-                    comp = Company(bs.company)
+                    comp = Entity(bs.company)
                     # comp.add_keyword(row[self.__rec_col])
                     self.known_companies.append(comp)
                 self.df.at[i, "found"] = True
