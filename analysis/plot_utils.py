@@ -145,3 +145,30 @@ class AdvancedLinePlot:
         ax.set_position([box.x0, box.y0, box.width * 0.8, box.height])
         plt.legend(loc='center left', bbox_to_anchor=(1, 0.5))
         plt.show()
+
+class AdvancedDoubleBarPlot:
+    def __init__(self) -> None:
+        self.fig = plt.figure()
+        self.ax = plt.subplot()
+        self.bars = 0
+        self.colors = ["black", "red"]
+
+    def plot(self, months, amounts, label=None):
+        if self.bars == 0:
+            a = 1
+        elif self.bars == 1:
+            a = -1
+        else:
+            print("Error: Can only plot 2 bars")
+            return
+        self.ax.bar(x=months, height=amounts, label=label,
+                    width=a*10, align="edge", 
+                    color=self.colors[self.bars])
+        self.bars += 1
+
+    def finalize(self):
+        ax = plt.gca()
+        box = ax.get_position()
+        ax.set_position([box.x0, box.y0, box.width * 0.8, box.height])
+        plt.legend(loc='center left', bbox_to_anchor=(1, 0.5))
+        plt.show()

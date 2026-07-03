@@ -16,6 +16,16 @@ class Categorizer:
         self._categories = flatten_categories(read_categories(self._categories_file), depth=depth)
         self._df_expenses = self.read_expenses(self._df)
         
+    def get_positive(self):
+        am = self._config["amount_column"]
+        df = self._df[self._df[am] > 0]
+        return df
+    
+    def get_negative(self):
+        am = self._config["amount_column"]
+        df = self._df[self._df[am] < 0]
+        return df
+    
     def complete(self, save=True):
         expenses, indices_not_found = self.collect()
         indices = self.categorize(indices_not_found, self._categories, save_categories=save)
@@ -96,18 +106,20 @@ class Categorizer:
                 indices_not_found.append(i)
         return expenses, indices_not_found
 
-    def divide_by_months(self, month_col="Month"):
+    def divide_by_months(self, df=None, month_col="Month"):
+        if df is None:
+            df = self._df_expenses
         time_col = self._config["date_column"]
         date_f = get_date_format(self._config["date_format"])
-        self._df_expenses[month_col] = None
-        for i, row in self._df_expenses.iterrows():
+        df[month_col] = None
+        for i, row in df.iterrows():
             date = datetime.strptime(row[time_col], date_f)
-            self._df_expenses.at[i, month_col] = date.year * 12 + date.month
-        months = self._df_expenses[month_col].unique()
+            df.at[i, month_col] = date.year * 12 + date.month
+        months = df[month_col].unique()
         dfs = []
         dates = []
         for m in months:
-            dfs.append(self._df_expenses[self._df_expenses[month_col] == m])
+            dfs.append(df[df[month_col] == m])
             dates.append(datetime(year=m // 12, month=m%12+1, day=1))
         return dates, dfs
     
