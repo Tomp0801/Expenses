@@ -133,17 +133,23 @@ class AdvancedLinePlot:
         self.fig = plt.figure()
         self.ax = plt.subplot()
 
-    def plot(self, months, amounts, label=None):
-        self.ax.plot(months, amounts, label=label)
+    def plot(self, months, amounts, label=None, color=None):
+        if color is not None:
+            self.ax.plot(months, amounts, label=label, c=color)
+        else:
+            self.ax.plot(months, amounts, label=label)
 
     def stackplot(self, x, y, labels):
         self.ax.stackplot(x, y, labels=labels)
 
-    def finalize(self):
+    def finalize(self, grid=False):
         ax = plt.gca()
         box = ax.get_position()
         ax.set_position([box.x0, box.y0, box.width * 0.8, box.height])
         plt.legend(loc='center left', bbox_to_anchor=(1, 0.5))
+        if grid:
+            plt.grid(True)
+        plt.ylim(bottom=0)
         plt.show()
 
 class AdvancedDoubleBarPlot:
