@@ -7,3 +7,4 @@ data*/
 *.csv
 categories.json
 categories_old.json
+categorizer_window.py
